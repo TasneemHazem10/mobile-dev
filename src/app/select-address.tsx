@@ -1,9 +1,12 @@
 import BackButton from "@/components/BackButton";
 import Entypo from "@expo/vector-icons/Entypo";
 import Feather from "@expo/vector-icons/Feather";
+import * as Location from "expo-location";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   SafeAreaView,
   StyleSheet,
   Text,
@@ -22,19 +25,58 @@ const INITIAL_REGION: Region = {
 
 export default function SelectAddress() {
   const [region, setRegion] = useState<Region>(INITIAL_REGION);
+  const [isLocating, setIsLocating] = useState(false);
+  const mapRef = useRef<MapView | null>(null);
 
   const handleConfirmLocation = () => {
     router.navigate({
       pathname: "/checkout",
       params: {
         street: `Pin (${region.latitude.toFixed(4)}, ${region.longitude.toFixed(4)})`,
+        city: "Selected on map",
       },
     });
+  };
+
+  const handleUseCurrentLocation = async () => {
+    if (isLocating) return;
+    setIsLocating(true);
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== "granted") {
+        Alert.alert(
+          "Location permission needed",
+          "Allow location access to use your current position for delivery.",
+        );
+        return;
+      }
+
+      const currentLocation = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+
+      const nextRegion: Region = {
+        latitude: currentLocation.coords.latitude,
+        longitude: currentLocation.coords.longitude,
+        latitudeDelta: 0.01,
+        longitudeDelta: 0.01,
+      };
+      setRegion(nextRegion);
+      mapRef.current?.animateToRegion(nextRegion, 500);
+    } catch {
+      Alert.alert(
+        "Location unavailable",
+        "Could not get your current location. Please try again or select a point on the map.",
+      );
+    } finally {
+      setIsLocating(false);
+    }
   };
 
   return (
     <View style={styles.container}>
       <MapView
+        ref={mapRef}
         style={styles.map}
         initialRegion={INITIAL_REGION}
         onRegionChangeComplete={(currentRegion: Region) => setRegion(currentRegion)}
@@ -62,6 +104,19 @@ export default function SelectAddress() {
             </Text>
           </View>
         </View>
+
+        <TouchableOpacity
+          style={styles.secondaryButton}
+          onPress={handleUseCurrentLocation}
+          activeOpacity={0.8}
+          disabled={isLocating}
+        >
+          {isLocating ? (
+            <ActivityIndicator color="#3B49DF" />
+          ) : (
+            <Text style={styles.secondaryButtonText}>Use current location</Text>
+          )}
+        </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.confirmButton}
@@ -124,11 +179,12 @@ const styles = StyleSheet.create({
     paddingBottom: scale(26),
     borderTopWidth: 1,
     borderTopColor: "#E5E7EB",
+    gap: scale(10),
   },
   addressInfo: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: scale(16),
+    marginBottom: scale(6),
   },
   pinCircle: {
     width: scale(36),
@@ -151,6 +207,20 @@ const styles = StyleSheet.create({
     fontSize: scale(13),
     color: "#6B7280",
     marginTop: scale(2),
+  },
+  secondaryButton: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: scale(12),
+    paddingVertical: scale(14),
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#3B49DF",
+  },
+  secondaryButtonText: {
+    color: "#3B49DF",
+    fontSize: scale(15),
+    fontWeight: "bold",
   },
   confirmButton: {
     backgroundColor: "#3B49DF",

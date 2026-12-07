@@ -1,65 +1,11 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { useProducts, type OrderStatus } from '../context/products';
 
 const FILTERS = ['All', 'Delivered', 'Processing', 'Cancelled'] as const;
 
 type Filter = (typeof FILTERS)[number];
-type OrderStatus = Exclude<Filter, 'All'>;
-
-type Order = {
-  id: string;
-  date: string;
-  status: OrderStatus;
-  items: { name: string }[];
-  total: string;
-};
-
-// Newest first.
-const ORDERS: Order[] = [
-  {
-    id: '333',
-    date: 'Oct 27, 2026',
-    status: 'Delivered',
-    items: [{ name: 'T-shirt' }, { name: 'Orbit Bluetooth Speaker' }],
-    total: '350 EGP',
-  },
-  {
-    id: '535',
-    date: 'Oct 26, 2026',
-    status: 'Processing',
-    items: [{ name: 'Black Skirt' }],
-    total: '200 EGP',
-  },
-  {
-    id: '552',
-    date: 'Oct 23, 2026',
-    status: 'Delivered',
-    items: [{ name: 'White Skirt' }],
-    total: '400 EGP',
-  },
-  {
-    id: '889',
-    date: 'Oct 22, 2026',
-    status: 'Cancelled',
-    items: [{ name: 'Pink Dress' }],
-    total: '1699 EGP',
-  },
-  {
-    id: '529',
-    date: 'Oct 20, 2026',
-    status: 'Cancelled',
-    items: [{ name: 'Black Dress' }],
-    total: '1500 EGP',
-  },
-  {
-    id: '520',
-    date: 'Sep 26, 2026',
-    status: 'Cancelled',
-    items: [{ name: 'Black Dress' }],
-    total: '1500 EGP',
-  },
-];
 
 const STATUS_CLASSES: Record<OrderStatus, { badge: string; text: string }> = {
   Delivered: { badge: 'bg-primary/10', text: 'text-primary' },
@@ -67,9 +13,9 @@ const STATUS_CLASSES: Record<OrderStatus, { badge: string; text: string }> = {
   Cancelled: { badge: 'bg-gray-100', text: 'text-muted' },
 };
 
-function OrderCard({ order }: { order: Order }) {
+function OrderCard({ order }: { order: ReturnType<typeof useProducts>["orders"][number] }) {
   const status = STATUS_CLASSES[order.status];
-  const itemCount = order.items.length;
+  const itemCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
   return (
     <View className="rounded-2xl border border-gray-200 bg-surface p-4">
       <View className="flex-row items-start justify-between gap-3">
@@ -109,6 +55,7 @@ function OrderCard({ order }: { order: Order }) {
                 total: order.total,
                 date: order.date,
                 status: order.status,
+                address: order.address,
               },
             })
           }
@@ -121,8 +68,9 @@ function OrderCard({ order }: { order: Order }) {
 }
 
 export default function OrderHistoryScreen() {
+  const { orders } = useProducts();
   const [filter, setFilter] = useState<Filter>('All');
-  const orders = filter === 'All' ? ORDERS : ORDERS.filter(order => order.status === filter);
+  const filteredOrders = filter === 'All' ? orders : orders.filter(order => order.status === filter);
 
   return (
     <ScrollView
@@ -134,7 +82,7 @@ export default function OrderHistoryScreen() {
           accessibilityRole="button"
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/profile'))}
           className="mb-2 self-start active:opacity-70">
-          <Text className="text-sm font-semibold text-primary">‹ Profile</Text>
+          <Text className="text-sm font-semibold text-primary">← Profile</Text>
         </Pressable>
         <Text className="text-[26px] font-bold tracking-tight text-foreground">Order history</Text>
         <Text className="mt-1 text-sm text-muted">Track and review your past orders.</Text>
@@ -160,9 +108,9 @@ export default function OrderHistoryScreen() {
         })}
       </ScrollView>
 
-      {orders.length > 0 ? (
+      {filteredOrders.length > 0 ? (
         <View className="gap-3">
-          {orders.map(order => (
+          {filteredOrders.map(order => (
             <OrderCard key={order.id} order={order} />
           ))}
         </View>

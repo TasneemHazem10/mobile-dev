@@ -1,7 +1,9 @@
-﻿import { useState } from 'react';
-import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import colors from '../theme/colors';
+import { useProducts } from '../context/products';
+import { validateProfile } from '../utils/checkout';
 
 const addresses = ['Cairo, Obour, Egypt', 'Giza, Egypt', 'Madinaty, Egypt', 'Alexandria, Egypt'];
 
@@ -24,7 +26,7 @@ function MenuRow({ label, isLast, expanded, onPress }: MenuRowProps) {
         isLast ? '' : 'border-b border-gray-200'
       }`}>
       <Text className="flex-1 text-sm font-semibold text-foreground">{label}</Text>
-      <Text className={`text-lg text-muted ${expanded ? 'rotate-90' : ''}`}>›</Text>
+      <Text className={`text-lg text-muted ${expanded ? 'rotate-90' : ''}`}>{">"}</Text>
     </Pressable>
   );
 }
@@ -56,15 +58,16 @@ function Stat({ value, label }: { value: number; label: string }) {
 }
 
 export default function ProfileScreen() {
-  const [user, setUser] = useState({ name: 'Tasneem', email: 'tasneem@gmail.com' });
+  const { profile, updateProfile, orders, cart } = useProducts();
   const [isEditing, setIsEditing] = useState(false);
-  const [draftName, setDraftName] = useState(user.name);
-  const [draftEmail, setDraftEmail] = useState(user.email);
+  const [draftName, setDraftName] = useState(profile.name);
+  const [draftEmail, setDraftEmail] = useState(profile.email);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [showPersonalInfo, setShowPersonalInfo] = useState(false);
   const [showAddresses, setShowAddresses] = useState(false);
   const [showPayments, setShowPayments] = useState(false);
 
-  const initials = user.name
+  const initials = profile.name
     .split(' ')
     .filter(Boolean)
     .map(part => part[0])
@@ -72,27 +75,36 @@ export default function ProfileScreen() {
     .slice(0, 2)
     .toUpperCase();
 
-  const canSave = draftName.trim().length > 0 && draftEmail.trim().length > 0;
-
   const startEditing = () => {
-    setDraftName(user.name);
-    setDraftEmail(user.email);
+    setDraftName(profile.name);
+    setDraftEmail(profile.email);
+    setErrors({});
     setIsEditing(true);
   };
 
   const cancelEditing = () => {
+    setErrors({});
     setIsEditing(false);
     Keyboard.dismiss();
   };
 
-  const saveProfile = () => {
-    if (!canSave) return;
-    setUser({ name: draftName.trim(), email: draftEmail.trim() });
-    setIsEditing(false);
-    Keyboard.dismiss();
+  const saveProfile = async () => {
+    const nextErrors = validateProfile({ name: draftName, email: draftEmail });
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+    try {
+      const saved = await updateProfile({ name: draftName.trim(), email: draftEmail.trim() });
+      if (!saved) return;
+      setIsEditing(false);
+      Keyboard.dismiss();
+      Alert.alert('Profile updated', 'Your changes have been saved.');
+    } catch {
+      Alert.alert('Save failed', 'Could not update your profile. Please try again.');
+    }
   };
 
-  // The root layout already handles the status bar, top safe area and nav bar.
   return (
     <ScrollView
       className="flex-1 bg-background"
@@ -107,7 +119,7 @@ export default function ProfileScreen() {
 
       <View className="items-center rounded-2xl border border-gray-200 bg-surface p-5">
         <View className="h-[76px] w-[76px] items-center justify-center rounded-full bg-primary/10">
-          <Text className="text-[26px] font-bold text-primary">{initials}</Text>
+          <Text className="text-[26px] font-bold text-primary">{initials || 'U'}</Text>
         </View>
 
         {isEditing ? (
@@ -117,18 +129,25 @@ export default function ProfileScreen() {
               placeholder="Name"
               placeholderTextColor={colors.muted}
               value={draftName}
-              onChangeText={setDraftName}
+              onChangeText={(value) => {
+                setDraftName(value);
+                if (errors.name) setErrors((prev) => ({ ...prev, name: '' }));
+              }}
               className="h-11 rounded-xl border border-gray-200 bg-background px-3 text-sm text-foreground"
               autoCapitalize="words"
               returnKeyType="next"
             />
+            {errors.name ? <Text className="text-xs text-red-600">{errors.name}</Text> : null}
 
             <TextInput
               accessibilityLabel="Email"
               placeholder="Email"
               placeholderTextColor={colors.muted}
               value={draftEmail}
-              onChangeText={setDraftEmail}
+              onChangeText={(value) => {
+                setDraftEmail(value);
+                if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
+              }}
               className="h-11 rounded-xl border border-gray-200 bg-background px-3 text-sm text-foreground"
               autoCapitalize="none"
               autoCorrect={false}
@@ -136,6 +155,7 @@ export default function ProfileScreen() {
               returnKeyType="done"
               onSubmitEditing={saveProfile}
             />
+            {errors.email ? <Text className="text-xs text-red-600">{errors.email}</Text> : null}
 
             <View className="flex-row gap-2.5">
               <Pressable
@@ -147,19 +167,16 @@ export default function ProfileScreen() {
 
               <Pressable
                 accessibilityRole="button"
-                disabled={!canSave}
                 onPress={saveProfile}
-                className={`flex-1 items-center rounded-xl bg-primary py-3 active:opacity-70 ${
-                  canSave ? '' : 'opacity-50'
-                }`}>
+                className="flex-1 items-center rounded-xl bg-primary py-3 active:opacity-70">
                 <Text className="text-[13px] font-semibold text-white">Save</Text>
               </Pressable>
             </View>
           </View>
         ) : (
           <>
-            <Text className="mt-3 text-lg font-bold text-foreground">{user.name}</Text>
-            <Text className="mt-0.5 text-[13px] text-muted">{user.email}</Text>
+            <Text className="mt-3 text-lg font-bold text-foreground">{profile.name}</Text>
+            <Text className="mt-0.5 text-[13px] text-muted">{profile.email}</Text>
 
             <Pressable
               accessibilityRole="button"
@@ -173,9 +190,9 @@ export default function ProfileScreen() {
         <View className="my-[18px] h-px self-stretch bg-gray-200" />
 
         <View className="flex-row items-center self-stretch">
-          <Stat value={12} label="Orders" />
+          <Stat value={orders.length} label="Orders" />
           <View className="h-7 w-px bg-gray-200" />
-          <Stat value={8} label="Wishlist" />
+          <Stat value={cart.length} label="In cart" />
           <View className="h-7 w-px bg-gray-200" />
           <Stat value={5} label="Reviews" />
         </View>
@@ -198,8 +215,8 @@ export default function ProfileScreen() {
 
           {showPersonalInfo ? (
             <>
-              <InfoRow label="Name" value={user.name} />
-              <InfoRow label="Email" value={user.email} />
+              <InfoRow label="Name" value={profile.name} />
+              <InfoRow label="Email" value={profile.email} />
             </>
           ) : null}
 
@@ -237,6 +254,7 @@ export default function ProfileScreen() {
 
       <Pressable
         accessibilityRole="button"
+        onPress={() => Alert.alert('Not available', 'Log out is not available in this demo.')}
         className="items-center rounded-[14px] border border-gray-200 bg-surface py-3.5 active:opacity-70">
         <Text className="text-sm font-semibold text-muted">Log out</Text>
       </Pressable>

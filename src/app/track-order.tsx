@@ -33,6 +33,7 @@ type TrackOrderParams = {
   total?: string;
   date?: string;
   status?: OrderStatus;
+  address?: string;
 };
 
 const STATUS_VIEW: Record<
@@ -142,7 +143,13 @@ export default function TrackOrderScreen() {
     ? getPastOrderSteps(status, params.date)
     : { steps: STEPS, currentStep: ACTIVE_ORDER.currentStep };
   const ORDER = isPastOrder
-    ? { ...ACTIVE_ORDER, id: params.id!, items: params.items ?? '', total: params.total ?? '' }
+    ? {
+        ...ACTIVE_ORDER,
+        id: params.id!,
+        items: params.items ?? '',
+        total: params.total ?? '',
+        address: params.address ?? ACTIVE_ORDER.address,
+      }
     : ACTIVE_ORDER;
   const dateValue = isPastOrder && status !== 'Processing' ? params.date : ORDER.estimatedDelivery;
   const progress = (currentStep + 1) / steps.length;

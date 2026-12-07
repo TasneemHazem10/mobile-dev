@@ -25,7 +25,13 @@
     },
     "plugins": [
       "expo-router",
-      "expo-image"
+      "expo-image",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow the app to use your location to select a delivery address."
+        }
+      ]
     ]
   }
 }

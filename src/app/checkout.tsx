@@ -11,9 +11,11 @@ import PaymentMethodAccordion, {
   PaymentMethod,
 } from "@/components/checkout/PaymentMethodAccordion";
 import { useProducts } from "../context/products";
+import { calculateOrderSummary, validateCheckout } from "../utils/checkout";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
@@ -25,10 +27,8 @@ import {
 import { scale } from "react-native-size-matters";
 
 export default function CheckoutScreen() {
-  const { products, cart, clearCart } = useProducts();
+  const { products, cart, placeOrder } = useProducts();
 
-  // the map screen sends the picked location back as route params;
-  // until then address is null so it shows "Tap to select your delivery location"
   const params = useLocalSearchParams<{ street?: string; city?: string }>();
   const address: DeliveryAddress | null = params.street
     ? { name: "Selected Location", street: params.street, city: params.city || "" }
@@ -49,6 +49,7 @@ export default function CheckoutScreen() {
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isPlacingOrder, setIsPlacingOrder] = useState(false);
 
   const cartItems = cart
     .map((item) => {
@@ -58,24 +59,7 @@ export default function CheckoutScreen() {
     .filter(Boolean) as any[];
 
   const isCartEmpty = cartItems.length === 0;
-
-  const subtotal = cartItems.reduce(
-    (sum, item) => sum + (item.oldPrice ?? item.price) * item.quantity,
-    0,
-  );
-  const discount = cartItems.reduce((sum, item) => {
-    if (!item.oldPrice) return sum;
-    return sum + (item.oldPrice - item.price) * item.quantity;
-  }, 0);
-
-  const deliveryFee = isCartEmpty
-    ? 0
-    : deliveryMethod === "express"
-      ? 12.0
-      : 5.0;
-  const totalAmount = isCartEmpty
-    ? 0
-    : Math.max(0, subtotal - discount + deliveryFee);
+  const { totalAmount } = calculateOrderSummary(cartItems, deliveryMethod);
 
   const handleSelectPayment = (method: PaymentMethod) => {
     setSelectedPayment(method);
@@ -93,6 +77,7 @@ export default function CheckoutScreen() {
       delete updated.cvv;
       delete updated.walletNumber;
       delete updated.instaPayId;
+      delete updated.paymentMethod;
       return updated;
     });
   };
@@ -113,108 +98,41 @@ export default function CheckoutScreen() {
     router.push("/select-address" as any);
   };
 
-  const validate = (): boolean => {
-    const newErrors: Record<string, string> = {};
-
-    if (!address) {
-      newErrors.address = "Please select a delivery address";
-    }
-
-    if (!selectedPayment) {
-      newErrors.paymentMethod = "Please select a payment method";
-    } else if (selectedPayment === "VISA") {
-      const rawCard = paymentFormData.cardNumber.replace(/\s/g, "");
-      if (!rawCard) {
-        newErrors.cardNumber = "Card number is required";
-      } else if (rawCard.length !== 16) {
-        newErrors.cardNumber = "Card number must be 16 digits";
-      }
-
-      if (!paymentFormData.expiryDate) {
-        newErrors.expiryDate = "Expiry date is required";
-      } else {
-        const parts = paymentFormData.expiryDate.split("/");
-        if (
-          parts.length !== 2 ||
-          parts[0].length !== 2 ||
-          parts[1].length !== 2
-        ) {
-          newErrors.expiryDate = "Format must be MM/YY";
-        } else {
-          const month = parseInt(parts[0], 10);
-          const year = parseInt(`20${parts[1]}`, 10);
-          const now = new Date();
-          const currentYear = now.getFullYear();
-          const currentMonth = now.getMonth() + 1;
-
-          if (isNaN(month) || month < 1 || month > 12) {
-            newErrors.expiryDate = "Month must be between 01 and 12";
-          } else if (
-            isNaN(year) ||
-            year < currentYear ||
-            (year === currentYear && month < currentMonth)
-          ) {
-            newErrors.expiryDate = "Card has expired";
-          }
-        }
-      }
-
-      if (!paymentFormData.cvv) {
-        newErrors.cvv = "CVV is required";
-      } else if (paymentFormData.cvv.length !== 3) {
-        newErrors.cvv = "CVV must be 3 digits";
-      }
-    } else if (selectedPayment === "Vodafone Cash") {
-      if (!paymentFormData.walletNumber) {
-        newErrors.walletNumber = "Wallet number is required";
-      } else if (!/^010\d{8}$/.test(paymentFormData.walletNumber)) {
-        newErrors.walletNumber =
-          "Must be an 11-digit Vodafone number (010xxxxxxxx)";
-      }
-    } else if (selectedPayment === "InstaPay") {
-      if (!paymentFormData.instaPayId) {
-        newErrors.instaPayId = "IPA address or mobile number is required";
-      } else {
-        const isIPA = /.+@instapay$/i.test(paymentFormData.instaPayId);
-        const isMobile = /^01[0125]\d{8}$/.test(paymentFormData.instaPayId);
-        if (!isIPA && !isMobile) {
-          newErrors.instaPayId =
-            "Enter username@instapay or an 11-digit mobile number";
-        }
-      }
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
   const handlePlaceOrder = () => {
-    if (isCartEmpty) return;
-    if (!validate()) return;
+    if (isPlacingOrder) return;
+    if (isCartEmpty) {
+      Alert.alert("Cart is empty", "Add items to your cart before placing an order.");
+      return;
+    }
 
-    const paymentData: Record<string, string> =
-      selectedPayment === "VISA"
-        ? {
-            cardNumber: paymentFormData.cardNumber.replace(/\s/g, ""),
-            expiryDate: paymentFormData.expiryDate,
-            cvv: paymentFormData.cvv,
-          }
-        : selectedPayment === "Vodafone Cash"
-          ? { walletNumber: paymentFormData.walletNumber }
-          : selectedPayment === "InstaPay"
-            ? { instaPayId: paymentFormData.instaPayId }
-            : { method: "Cash on Delivery" };
+    const nextErrors = validateCheckout({
+      address,
+      selectedPayment,
+      paymentFormData,
+    });
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      Alert.alert("Check your details", "Please fix the highlighted fields before placing your order.");
+      return;
+    }
 
-    const payload = {
-      address: address!,
-      deliveryMethod,
-      paymentMethod: selectedPayment,
-      paymentData,
-      totalAmount,
-    };
-
-    clearCart();
-    router.replace("/order-success");
+    try {
+      setIsPlacingOrder(true);
+      const order = placeOrder({
+        items: cartItems.map((item) => ({ name: item.name, quantity: item.quantity })),
+        total: `$${totalAmount.toFixed(2)}`,
+        address: `${address!.street}${address!.city ? `, ${address!.city}` : ""}`,
+        paymentMethod: selectedPayment!,
+      });
+      if (!order) {
+        setIsPlacingOrder(false);
+        return;
+      }
+      router.replace("/order-success");
+    } catch {
+      setIsPlacingOrder(false);
+      Alert.alert("Order failed", "Something went wrong while placing your order. Please try again.");
+    }
   };
 
   return (
@@ -257,7 +175,7 @@ export default function CheckoutScreen() {
 
       <CheckoutBottomBar
         totalAmount={totalAmount}
-        disabled={isCartEmpty}
+        disabled={isCartEmpty || isPlacingOrder}
         onPlaceOrder={handlePlaceOrder}
       />
     </SafeAreaView>
