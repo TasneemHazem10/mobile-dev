@@ -21,3 +21,13 @@ export async function getProfile(sql: Sql, userId: string): Promise<UserProfile>
   }
   return toProfile(row);
 }
+
+export async function saveProfile(sql: Sql, userId: string, profile: UserProfile): Promise<UserProfile> {
+  const [saved] = (await sql`
+    INSERT INTO users (id, name, email)
+    VALUES (${userId}, ${profile.name}, ${profile.email})
+    ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email, updated_at = now()
+    RETURNING name, email
+  `) as Row[];
+  return toProfile(saved);
+}
