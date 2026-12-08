@@ -1,0 +1,15 @@
+﻿import type { UserProfile } from "@/data/orders";
+import { validateProfile } from "@/utils/profile";
+import { assertValid, HttpError } from "./http";
+import type { Row, Sql } from "./sql";
+
+function toProfile(row: Row): UserProfile {
+  return { name: String(row.name), email: String(row.email) };
+}
+
+export function profileFrom(body: Record<string, unknown>): UserProfile {
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const email = typeof body.email === "string" ? body.email.trim() : "";
+  assertValid(validateProfile({ name, email }));
+  return { name, email };
+}
