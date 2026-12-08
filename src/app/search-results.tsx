@@ -10,6 +10,14 @@ function normalizeText(value: string) {
 export default function SearchResultsScreen() {
   const { q } = useLocalSearchParams<{ q?: string }>();
   const query = (q ?? '').trim();
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+
+  const visibleProducts = terms.length
+    ? products.filter(product => {
+        const name = normalizeText(`${product.name} ${product.category}`);
+        return terms.every(term => name.includes(normalizeText(term)));
+      })
+    : products;
 
   return (
     <ScrollView
@@ -19,11 +27,13 @@ export default function SearchResultsScreen() {
       <View className="mb-1">
         <Text className="text-[26px] font-bold tracking-tight text-foreground">Search results</Text>
         <Text className="mt-1 text-sm text-muted">
-          {query ? `Showing results for "${query}"` : `Clothes A� ${products.length} items`}
+          {query
+            ? `${visibleProducts.length} ${visibleProducts.length === 1 ? 'result' : 'results'} for "${query}"`
+            : `Clothes A� ${products.length} items`}
         </Text>
       </View>
 
-      {products.map(product => <ProductCard key={product.id} product={product} />)}
+      {visibleProducts.map(product => <ProductCard key={product.id} product={product} />)}
     </ScrollView>
   );
 }
