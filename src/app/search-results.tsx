@@ -33,7 +33,14 @@ export default function SearchResultsScreen() {
         </Text>
       </View>
 
-      {visibleProducts.map(product => <ProductCard key={product.id} product={product} />)}
+      {visibleProducts.length === 0 ? (
+        <View className="items-center gap-1.5 rounded-2xl border border-gray-200 bg-surface px-5 py-10">
+          <Text className="text-base font-semibold text-foreground">No clothes found</Text>
+          <Text className="text-center text-[13px] text-muted">Try a different name.</Text>
+        </View>
+      ) : (
+        visibleProducts.map(product => <ProductCard key={product.id} product={product} />)
+      )}
     </ScrollView>
   );
 }
