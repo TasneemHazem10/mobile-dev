@@ -29,7 +29,7 @@ export default function SearchResultsScreen() {
         <Text className="mt-1 text-sm text-muted">
           {query
             ? `${visibleProducts.length} ${visibleProducts.length === 1 ? 'result' : 'results'} for "${query}"`
-            : `Clothes A� ${products.length} items`}
+            : `Browse all ${products.length} items`}
         </Text>
       </View>
 
@@ -44,3 +44,4 @@ export default function SearchResultsScreen() {
     </ScrollView>
   );
 }
+
