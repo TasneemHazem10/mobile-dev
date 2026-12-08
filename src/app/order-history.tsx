@@ -1,11 +1,17 @@
 ﻿import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { useProducts } from '../context/products';
+import { useProducts, type OrderStatus } from '../context/products';
 
 const FILTERS = ['All', 'Delivered', 'Processing', 'Cancelled'] as const;
 
 type Filter = (typeof FILTERS)[number];
+
+const STATUS_CLASSES: Record<OrderStatus, { badge: string; text: string }> = {
+  Delivered: { badge: 'bg-primary/10', text: 'text-primary' },
+  Processing: { badge: 'bg-accent/15', text: 'text-foreground' },
+  Cancelled: { badge: 'bg-gray-100', text: 'text-muted' },
+};
 
 export default function OrderHistoryScreen() {
   const { orders } = useProducts();
@@ -49,13 +55,35 @@ export default function OrderHistoryScreen() {
       </ScrollView>
 
       <View className="gap-3">
-        {filteredOrders.map(order => (
-          <View key={order.id} className="rounded-2xl border border-gray-200 bg-surface p-4">
-            <Text className="text-[15px] font-bold text-foreground">Order #{order.id}</Text>
-            <Text className="mt-1 text-xs text-muted">{order.date}</Text>
-            <Text className="mt-2 text-sm text-foreground">{order.total}</Text>
-          </View>
-        ))}
+        {filteredOrders.map(order => {
+          const status = STATUS_CLASSES[order.status];
+          const itemCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
+          return (
+            <View key={order.id} className="rounded-2xl border border-gray-200 bg-surface p-4">
+              <View className="flex-row items-start justify-between gap-3">
+                <View className="flex-1">
+                  <Text className="text-[15px] font-bold text-foreground">Order #{order.id}</Text>
+                  <Text className="mt-0.5 text-xs text-muted">{order.date}</Text>
+                </View>
+                <View className={`rounded-full px-2.5 py-1 ${status.badge}`}>
+                  <Text className={`text-[11px] font-bold ${status.text}`}>{order.status}</Text>
+                </View>
+              </View>
+
+              <View className="mt-3.5 gap-0.5">
+                <Text className="text-[13px] font-semibold leading-[18px] text-foreground" numberOfLines={2}>
+                  {order.items.map(item => item.name).join(', ')}
+                </Text>
+                <Text className="text-xs text-muted">
+                  {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                </Text>
+              </View>
+
+              <View className="my-3.5 h-px bg-gray-200" />
+              <Text className="text-base font-bold text-foreground">{order.total}</Text>
+            </View>
+          );
+        })}
       </View>
     </ScrollView>
   );
