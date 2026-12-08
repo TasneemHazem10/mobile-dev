@@ -108,11 +108,20 @@ export default function OrderHistoryScreen() {
         })}
       </ScrollView>
 
-      <View className="gap-3">
-        {filteredOrders.map(order => (
-          <OrderCard key={order.id} order={order} />
-        ))}
-      </View>
+      {filteredOrders.length > 0 ? (
+        <View className="gap-3">
+          {filteredOrders.map(order => (
+            <OrderCard key={order.id} order={order} />
+          ))}
+        </View>
+      ) : (
+        <View className="items-center gap-1.5 rounded-2xl border border-gray-200 bg-surface px-6 py-12">
+          <Text className="text-base font-semibold text-foreground">No {filter.toLowerCase()} orders</Text>
+          <Text className="text-center text-[13px] text-muted">
+            Orders with this status will show up here.
+          </Text>
+        </View>
+      )}
     </ScrollView>
   );
 }
