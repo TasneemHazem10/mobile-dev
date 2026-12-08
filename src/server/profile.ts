@@ -13,3 +13,11 @@ export function profileFrom(body: Record<string, unknown>): UserProfile {
   assertValid(validateProfile({ name, email }));
   return { name, email };
 }
+
+export async function getProfile(sql: Sql, userId: string): Promise<UserProfile> {
+  const [row] = (await sql`SELECT name, email FROM users WHERE id = ${userId}`) as Row[];
+  if (!row) {
+    throw new HttpError(404, "Your account could not be found.");
+  }
+  return toProfile(row);
+}
